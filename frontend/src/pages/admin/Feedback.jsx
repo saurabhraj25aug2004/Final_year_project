@@ -18,8 +18,10 @@ const Feedback = () => {
   }, [statusFilter, categoryFilter]);
 
   useEffect(() => {
-    if (token) {
-      socketService.connect(token);
+    let cancelled = false;
+    void (async () => {
+      await socketService.connect(token);
+      if (cancelled) return;
       const refresh = () => {
         loadFeedbacks();
         loadSummary();
@@ -27,12 +29,13 @@ const Feedback = () => {
       socketService.onEntityCreated('feedback', refresh);
       socketService.onEntityUpdated('feedback', refresh);
       socketService.onEntityDeleted('feedback', refresh);
-      return () => {
-        socketService.removeListener('feedback:created');
-        socketService.removeListener('feedback:updated');
-        socketService.removeListener('feedback:deleted');
-      };
-    }
+    })();
+    return () => {
+      cancelled = true;
+      socketService.removeListener('feedback:created');
+      socketService.removeListener('feedback:updated');
+      socketService.removeListener('feedback:deleted');
+    };
   }, [token]);
 
   const loadFeedbacks = async () => {

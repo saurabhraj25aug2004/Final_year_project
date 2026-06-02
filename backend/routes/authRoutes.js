@@ -3,6 +3,7 @@ const router = express.Router();
 const {
   register,
   login,
+  clerkSessionLogin,
   getMe,
   getPendingUsers,
   approveUser,
@@ -16,6 +17,7 @@ const { uploadSingle } = require('../middlewares/upload');
 // Public routes
 router.post('/register', validateRegister, register);
 router.post('/login', validateLogin, login);
+router.post('/clerk-session', clerkSessionLogin);
 
 // Protected routes
 router.get('/me', protect, getMe);

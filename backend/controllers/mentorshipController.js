@@ -22,7 +22,8 @@ const getAvailableMentors = async (req, res) => {
         { name: { $regex: search, $options: 'i' } },
         { major: { $regex: search, $options: 'i' } },
         { position: { $regex: search, $options: 'i' } },
-        { company: { $regex: search, $options: 'i' } }
+        { company: { $regex: search, $options: 'i' } },
+        { expertise: { $regex: search, $options: 'i' } }
       ];
     }
 

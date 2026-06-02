@@ -28,6 +28,30 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Debug logger for auth-related requests (dev only)
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  if (!req.path.startsWith('/api/auth')) return next();
+
+  const start = Date.now();
+  console.log('[auth-debug][request]', {
+    method: req.method,
+    path: req.path,
+    hasAuthHeader: !!req.headers.authorization,
+    bodyKeys: req.body ? Object.keys(req.body) : [],
+  });
+
+  res.on('finish', () => {
+    console.log('[auth-debug][response]', {
+      method: req.method,
+      path: req.path,
+      status: res.statusCode,
+      durationMs: Date.now() - start,
+    });
+  });
+  next();
+});
+
 // Routes
 const userRoutes = require('./routes/userRoutes');
 const authRoutes = require('./routes/authRoutes');
@@ -37,6 +61,7 @@ const workshopRoutes = require('./routes/workshopRoutes');
 const blogRoutes = require('./routes/blogRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const mentorshipRoutes = require('./routes/mentorshipRoutes');
+const mentorshipBridgeRoutes = require('./routes/mentorship');
 const mentorshipProgramRoutes = require('./routes/mentorshipProgramRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
@@ -55,8 +80,9 @@ app.use('/api/jobs', jobRoutes);
 app.use('/api/workshops', workshopRoutes);
 app.use('/api/blogs', blogRoutes);
 app.use('/api/feedback', feedbackRoutes);
-app.use('/api/mentorship', mentorshipProgramRoutes); // Program-based mentorship routes (main)
+app.use('/api/mentorship', mentorshipBridgeRoutes); // ML recommendations bridge route
 app.use('/api/mentorship', mentorshipRoutes); // Legacy/alternative mentorship routes
+app.use('/api/mentorship', mentorshipProgramRoutes); // Program-based mentorship routes
 app.use('/api/chat', chatRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/announcements', announcementRoutes);

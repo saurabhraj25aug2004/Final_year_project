@@ -20,39 +20,45 @@ const AdminDashboard = () => {
   useEffect(() => {
     fetchDashboardData();
 
-    // Connect socket for real-time updates
-    const token = localStorage.getItem('token');
-    if (token) {
-      socketService.connect(token);
+    let onCreated;
+    let onDeleted;
+    let cancelled = false;
+
+    void (async () => {
+      const token = localStorage.getItem('token');
+      await socketService.connect(token);
+      if (cancelled || !socketService.socket) return;
 
       const refreshBlogCount = async () => {
         try {
           const res = await adminAPI.getAnalytics();
           const blogCount = res.data?.contentStats?.blogs ?? 0;
-          setAnalytics(prev => ({ ...(prev || {}), totalBlogs: blogCount }));
+          setAnalytics((prev) => ({ ...(prev || {}), totalBlogs: blogCount }));
         } catch (e) {
           // ignore transient errors
         }
       };
 
-      // Initialize with backend count
-      refreshBlogCount();
+      await refreshBlogCount();
 
-      const onCreated = () => refreshBlogCount();
-      const onDeleted = () => refreshBlogCount();
-
-      if (socketService.socket) {
-        socketService.socket.on('blogs:created', onCreated);
-        socketService.socket.on('blogs:deleted', onDeleted);
-      }
-
-      return () => {
-        if (socketService.socket) {
-          socketService.socket.off('blogs:created', onCreated);
-          socketService.socket.off('blogs:deleted', onDeleted);
-        }
+      onCreated = () => {
+        void refreshBlogCount();
       };
-    }
+      onDeleted = () => {
+        void refreshBlogCount();
+      };
+
+      socketService.socket.on('blogs:created', onCreated);
+      socketService.socket.on('blogs:deleted', onDeleted);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (socketService.socket && onCreated && onDeleted) {
+        socketService.socket.off('blogs:created', onCreated);
+        socketService.socket.off('blogs:deleted', onDeleted);
+      }
+    };
   }, []);
 
   const fetchDashboardData = async () => {

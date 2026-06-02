@@ -2,33 +2,35 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 require('dotenv').config();
 
+/** Canonical admin credentials (same as `scripts/seedAdmin.js`). */
+const ADMIN_EMAIL = 'saurabh.raj.se.work@gmail.com';
+const ADMIN_PASSWORD = '$aurabhRAJ36';
+
 const createAdminUser = async () => {
   try {
-    // Connect to MongoDB
     await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/alumni_association');
     console.log('Connected to MongoDB');
 
-    // Check if admin already exists
-    const existingAdmin = await User.findOne({ role: 'admin' });
-    if (existingAdmin) {
-      console.log('Admin user already exists');
+    const emailNormalized = ADMIN_EMAIL.toLowerCase().trim();
+    const existing = await User.findOne({ email: emailNormalized });
+    if (existing) {
+      console.log('Admin already exists');
       process.exit(0);
     }
 
-    // Create admin user
     const adminUser = await User.create({
-      name: 'Admin User',
-      email: 'admin@alumni.com',
-      password: 'admin123456',
+      name: 'Saurabh',
+      email: emailNormalized,
+      password: ADMIN_PASSWORD,
       role: 'admin',
-      isApproved: true
+      isApproved: true,
     });
 
     console.log('Admin user created successfully:', {
       id: adminUser._id,
       name: adminUser.name,
       email: adminUser.email,
-      role: adminUser.role
+      role: adminUser.role,
     });
 
     process.exit(0);
@@ -38,5 +40,4 @@ const createAdminUser = async () => {
   }
 };
 
-// Run the script
 createAdminUser();

@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useClerk } from '@clerk/clerk-react';
 import useAuthStore from '../store/authStore';
 
 const Navigation = () => {
   const { user, isAuthenticated, logout, isAdmin, isAlumni, isStudent } = useAuthStore();
+  const { signOut } = useClerk();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOut();
     logout();
     navigate('/login');
   };

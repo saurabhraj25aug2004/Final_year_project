@@ -15,12 +15,17 @@ const UserManagement = () => {
   }, []);
 
   useEffect(() => {
-    socketService.connect(token);
-    const refresh = () => loadUsers();
-    socketService.onEntityCreated('users', refresh);
-    socketService.onEntityUpdated('users', refresh);
-    socketService.onEntityDeleted('users', refresh);
+    let cancelled = false;
+    void (async () => {
+      await socketService.connect(token);
+      if (cancelled) return;
+      const refresh = () => loadUsers();
+      socketService.onEntityCreated('users', refresh);
+      socketService.onEntityUpdated('users', refresh);
+      socketService.onEntityDeleted('users', refresh);
+    })();
     return () => {
+      cancelled = true;
       socketService.removeListener('users:created');
       socketService.removeListener('users:updated');
       socketService.removeListener('users:deleted');

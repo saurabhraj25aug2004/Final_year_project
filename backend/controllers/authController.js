@@ -2,6 +2,13 @@ const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { cloudinary } = require('../middlewares/upload');
+const crypto = require('crypto');
+
+const authDebug = (...args) => {
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('[auth-debug]', ...args);
+  }
+};
 
 // Generate JWT Token
 const generateToken = (id, role) => {
@@ -9,6 +16,18 @@ const generateToken = (id, role) => {
     expiresIn: '7d'
   });
 };
+
+const buildAuthResponse = (user, token) => ({
+  token,
+  user: {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isApproved: user.isApproved,
+    profileImage: user.profileImage,
+  },
+});
 
 // @desc    Register user (students & alumni only)
 // @route   POST /api/auth/register
@@ -98,20 +117,87 @@ const login = async (req, res) => {
     // Generate token with id and role
     const token = generateToken(user._id, user.role);
 
-    // Return token and user info
-    res.status(200).json({
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isApproved: user.isApproved,
-        profileImage: user.profileImage
-      }
-    });
+    // Return token and user info (`role` is always one of: admin | alumni | student)
+    res.status(200).json(buildAuthResponse(user, token));
   } catch (error) {
     console.error('Login error:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// @desc    Exchange Clerk session details for backend JWT
+// @route   POST /api/auth/clerk-session
+// @access  Public (expects signed-in Clerk client to provide identity hints)
+const clerkSessionLogin = async (req, res) => {
+  try {
+    const { email, name, role } = req.body || {};
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const normalizedRole = String(role || '').trim().toLowerCase();
+    authDebug('Incoming /auth/clerk-session request', {
+      email: normalizedEmail || null,
+      role: normalizedRole || null,
+      hasName: !!name,
+    });
+
+    if (!normalizedEmail) {
+      authDebug('Rejecting /auth/clerk-session: missing email');
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    if (normalizedRole && !['admin', 'alumni', 'student'].includes(normalizedRole)) {
+      authDebug('Rejecting /auth/clerk-session: invalid role', { normalizedRole });
+      return res.status(400).json({ message: 'Invalid role provided' });
+    }
+
+    let user = await User.findOne({ email: normalizedEmail });
+    authDebug('Lookup /auth/clerk-session user result', { found: !!user });
+
+    if (!user) {
+      // Auto-provision non-admin users for Clerk-only onboarding.
+      const roleToCreate = normalizedRole || 'student';
+      if (roleToCreate === 'admin') {
+        authDebug('Rejecting /auth/clerk-session: admin not found for email', {
+          email: normalizedEmail,
+        });
+        return res.status(403).json({ message: 'Admin user not found. Please seed/create admin first.' });
+      }
+
+      user = await User.create({
+        name: (name && String(name).trim()) || normalizedEmail.split('@')[0] || 'User',
+        email: normalizedEmail,
+        password: crypto.randomBytes(18).toString('hex'),
+        role: roleToCreate,
+        isApproved: false,
+        graduationYear: new Date().getFullYear(),
+        major: 'Undeclared',
+      });
+      authDebug('Auto-provisioned Clerk user', {
+        email: normalizedEmail,
+        role: roleToCreate,
+      });
+    }
+
+    if (user.role !== 'admin' && !user.isApproved) {
+      authDebug('Rejecting /auth/clerk-session: account pending approval', {
+        email: normalizedEmail,
+        role: user.role,
+      });
+      return res.status(401).json({ message: 'Account pending approval' });
+    }
+
+    const token = generateToken(user._id, user.role);
+    authDebug('Clerk session exchange successful', {
+      email: normalizedEmail,
+      role: user.role,
+      userId: String(user._id),
+    });
+    res.status(200).json(buildAuthResponse(user, token));
+  } catch (error) {
+    console.error('Clerk session exchange error:', {
+      message: error?.message,
+      stack: error?.stack,
+      requestBody: req.body,
+    });
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -293,6 +379,7 @@ const deleteProfileImage = async (req, res) => {
 module.exports = {
   register,
   login,
+  clerkSessionLogin,
   getMe,
   getPendingUsers,
   approveUser,

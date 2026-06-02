@@ -15,18 +15,21 @@ const Mentorships = () => {
   }, [statusFilter]);
 
   useEffect(() => {
-    if (token) {
-      socketService.connect(token);
+    let cancelled = false;
+    void (async () => {
+      await socketService.connect(token);
+      if (cancelled) return;
       const refresh = () => loadMentorships();
       socketService.onEntityCreated('mentorships', refresh);
       socketService.onEntityUpdated('mentorships', refresh);
       socketService.onEntityDeleted('mentorships', refresh);
-      return () => {
-        socketService.removeListener('mentorships:created');
-        socketService.removeListener('mentorships:updated');
-        socketService.removeListener('mentorships:deleted');
-      };
-    }
+    })();
+    return () => {
+      cancelled = true;
+      socketService.removeListener('mentorships:created');
+      socketService.removeListener('mentorships:updated');
+      socketService.removeListener('mentorships:deleted');
+    };
   }, [token]);
 
   const loadMentorships = async () => {

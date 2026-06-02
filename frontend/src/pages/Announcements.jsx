@@ -18,18 +18,21 @@ const Announcements = () => {
   }, [filterPriority, searchTerm]);
 
   useEffect(() => {
-    if (token) {
-      socketService.connect(token);
+    let cancelled = false;
+    void (async () => {
+      await socketService.connect(token);
+      if (cancelled) return;
       const refresh = () => loadAnnouncements();
       socketService.onEntityCreated('announcements', refresh);
       socketService.onEntityUpdated('announcements', refresh);
       socketService.onEntityDeleted('announcements', refresh);
-      return () => {
-        socketService.removeListener('announcements:created');
-        socketService.removeListener('announcements:updated');
-        socketService.removeListener('announcements:deleted');
-      };
-    }
+    })();
+    return () => {
+      cancelled = true;
+      socketService.removeListener('announcements:created');
+      socketService.removeListener('announcements:updated');
+      socketService.removeListener('announcements:deleted');
+    };
   }, [token]);
 
   const loadAnnouncements = async () => {

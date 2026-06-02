@@ -1,5 +1,11 @@
 import axios from 'axios';
 
+const authDebug = (...args) => {
+  if (import.meta.env.DEV) {
+    console.info('[auth-debug]', ...args);
+  }
+};
+
 // Resolve API base URL from env with sensible fallback
 const DEFAULT_API_PORT = import.meta.env.VITE_API_PORT || 5000;
 const ENV_API_URL = import.meta.env.VITE_API_URL;
@@ -25,6 +31,14 @@ api.interceptors.request.use(
     if (config.data instanceof FormData) {
       delete config.headers['Content-Type'];
     }
+
+    if (config.url?.includes('/auth/clerk-session')) {
+      authDebug('Request -> /auth/clerk-session', {
+        hasToken: !!token,
+        email: config.data?.email,
+        role: config.data?.role,
+      });
+    }
     
     return config;
   },
@@ -33,15 +47,23 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor to handle errors
+// Response interceptor: never hard-redirect on 401.
+// OTP/Clerk callbacks can transiently race with backend JWT refresh; forcing /login causes loops.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Token expired or invalid
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+      const hadBackendSession = !!localStorage.getItem('token');
+      authDebug('401 response received', {
+        url: error.config?.url,
+        method: error.config?.method,
+        hadBackendSession,
+        responseMessage: error.response?.data?.message,
+      });
+      if (hadBackendSession) {
+        authDebug('Clearing stale backend token after 401 (no hard redirect)');
+        localStorage.removeItem('token');
+      }
     }
     return Promise.reject(error);
   }
@@ -54,6 +76,9 @@ export const authAPI = {
   
   // Login user
   login: (credentials) => api.post('/auth/login', credentials),
+
+  // Exchange Clerk identity for backend JWT session
+  clerkSession: (payload) => api.post('/auth/clerk-session', payload),
   
   // Get current user
   getMe: () => api.get('/auth/me'),
@@ -344,6 +369,7 @@ export const mentorshipAPI = {
     api.put(`/mentorship/request/${programId}/${requestId}`, { status }),
   
   // Legacy routes (for backward compatibility)
+  getMLRecommendations: (params = {}) => api.get('/mentorship/ml-recommendations', { params }),
   getAvailableMentors: (params = {}) => api.get('/mentorship/mentors', { params }),
   getMentorshipRequests: (params = {}) => api.get('/mentorship/requests', { params }),
   getMentorRequests: (params = {}) => api.get('/mentorship/mentor/requests', { params }),

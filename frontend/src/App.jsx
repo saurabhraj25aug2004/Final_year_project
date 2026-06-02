@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useLayoutEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useUser } from '@clerk/clerk-react';
 
 import useAuthStore from './store/authStore';
 
@@ -50,12 +51,15 @@ import StudentFeedback from './pages/student/Feedback';
 import StudentAnnouncements from './pages/student/Announcements';
 
 function App() {
-  const { initializeAuth, isAuthenticated } = useAuthStore();
+  const { user: clerkUser, isSignedIn } = useUser();
+  const { setClerkSession, isAuthenticated } = useAuthStore();
 
-  useEffect(() => {
-    // Initialize authentication state from localStorage
-    initializeAuth();
-  }, [initializeAuth]);
+  // Only push Clerk into Zustand when signed in — do not clear on !isSignedIn so JWT-only sessions stay valid
+  useLayoutEffect(() => {
+    if (isSignedIn && clerkUser) {
+      setClerkSession(clerkUser);
+    }
+  }, [clerkUser, isSignedIn, setClerkSession]);
 
   return (
     <Router>
@@ -65,10 +69,10 @@ function App() {
           <div className="fade-in">
             <Routes>
               {/* Public Routes */}
-              <Route path="/login" element={
+              <Route path="/login/*" element={
                 isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginForm />
               } />
-              <Route path="/register" element={
+              <Route path="/register/*" element={
                 isAuthenticated ? <Navigate to="/dashboard" replace /> : <RegisterForm />
               } />
 

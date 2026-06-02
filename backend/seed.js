@@ -34,6 +34,16 @@ const sampleUsers = [
     location: 'New York, NY'
   },
   {
+    name: 'Saurabh Raj',
+    email: 'saurabh.raj.se.work@gmail.com',
+    password: '$aurabhRAJ36',
+    role: 'admin',
+    isApproved: true,
+    bio: 'Platform administrator with 5+ years of experience.',
+    phone: '+1-555-0101',
+    location: 'New York, NY'
+  },
+  {
     name: 'Sarah Johnson',
     email: 'sarah.johnson@alumni.com',
     password: 'admin123456',
